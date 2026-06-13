@@ -16,7 +16,7 @@ const defaultRow = {
     audioText: '',
     subText: '',
     startTime: '0',
-    endTime: '3',
+    endTime: '2',
     speed: '1.0',
     volume: '1.0',
     fontSize: '42',
