@@ -2,7 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
-const { processVideo } = require('./video_processor');
+const { processVideo, generateVoice } = require('./video_processor');
 
 const app = express();
 const PORT = process.env.PORT || 50000;
@@ -19,6 +19,22 @@ const upload = multer({ dest: 'uploads/' });
 app.use(express.static('public'));
 app.use('/output', express.static('output'));
 app.use(express.json());
+
+app.post('/api/voice', async (req, res) => {
+    try {
+        const text = String(req.body.text || '').trim();
+        const speed = Number(req.body.speed) || 1.0;
+        const volume = Number.isFinite(Number(req.body.volume)) ? Number(req.body.volume) : 1.0;
+        if (!text) return res.status(400).json({ error: '音声内容を入力してください' });
+
+        const audioBuffer = await generateVoice(text, null, speed, volume);
+        res.setHeader('Content-Type', 'audio/wav');
+        res.send(audioBuffer);
+    } catch (err) {
+        console.error('音声生成エラー:', err);
+        res.status(500).json({ error: err.message });
+    }
+});
 
 app.post('/api/generate', upload.single('video'), async (req, res) => {
     if (!req.file) return res.status(400).json({ error: '動画ファイルが選択されていません' });
