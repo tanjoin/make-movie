@@ -2,58 +2,27 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ずんだもん動画メーカー</title>
-    <!-- Tailwind CSS (CDN) -->
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-gray-50 text-gray-800 font-sans p-6">
-    <div class="max-w-4xl mx-auto bg-white rounded-xl shadow-lg p-8 border border-gray-100">
-        <h1 class="text-3xl font-extrabold text-green-600 mb-2">ずんだもん動画メーカー</h1>
-        <p class="text-gray-500 mb-8 text-sm">ローカルのFFmpegとVOICEVOXを使用して、動画に字幕と音声を追加します。</p>
-        
-        <form id="videoForm" class="space-y-6">
-            <!-- 動画ファイル -->
-            <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
-                <label class="block text-sm font-bold text-gray-700 mb-2">1. 元動画ファイルを選択 (MP4等)</label>
-                <input type="file" id="videoFile" accept="video/*" required class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-green-100 file:text-green-700 hover:file:bg-green-200 transition">
-            </div>
-
-            <!-- セリフリスト -->
-            <div>
-                <div class="flex justify-between items-center mb-3">
-                    <label class="block text-sm font-bold text-gray-700">2. セリフと字幕の追加</label>
-                    <button type="button" id="addRowBtn" class="px-3 py-1.5 bg-blue-50 text-blue-600 border border-blue-200 rounded-md hover:bg-blue-100 text-sm font-bold transition shadow-sm">+ セリフを追加</button>
-                </div>
-                
-                <div id="subtitlesList" class="space-y-3">
-                    <!-- JavaScriptで動的に行を追加 -->
-                </div>
-            </div>
-
-            <!-- 送信 -->
-            <div class="pt-6">
-                <button type="submit" id="submitBtn" class="w-full bg-green-500 text-white font-bold py-3.5 px-4 rounded-lg hover:bg-green-600 transition shadow-md flex justify-center items-center">
-                    動画を生成する
-                </button>
-            </div>
-        </form>
-
-        <!-- ステータス・結果 -->
-        <div id="statusArea" class="mt-8 hidden">
-            <div class="p-4 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 flex items-center space-x-3">
-                <svg class="animate-spin h-5 w-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                <span id="statusText" class="font-medium">処理中... バックエンドでFFmpegとVOICEVOXが動作しています。</span>
-            </div>
+<body class="bg-gray-100 p-8">
+    <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+            <h1 class="text-2xl font-extrabold text-green-600 mb-6">ずんだもん動画メーカー</h1>
+            <input type="file" id="videoFile" class="mb-6 block w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:bg-green-50 file:text-green-700">
+            <div id="subtitlesList" class="space-y-4"></div>
+            <button id="addRowBtn" class="mt-6 w-full py-2 bg-gray-100 hover:bg-gray-200 rounded-xl font-bold transition">＋ 行を追加</button>
+            <button id="submitBtn" class="mt-4 w-full py-4 bg-green-500 text-white rounded-xl font-bold hover:bg-green-600 transition shadow-lg">動画を生成</button>
         </div>
-
-        <div id="resultArea" class="mt-8 hidden text-center p-8 bg-green-50 rounded-lg border border-green-200">
-            <h3 class="text-2xl font-bold text-green-800 mb-4">生成完了なのだ！</h3>
-            <a id="downloadLink" href="#" class="inline-block bg-green-600 text-white px-8 py-3 rounded-full font-bold hover:bg-green-700 transition shadow-lg" download>動画をダウンロード</a>
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 sticky top-8 h-fit">
+            <h2 class="text-xl font-bold mb-4">プレビュー</h2>
+            <div id="resultArea" class="hidden">
+                <video id="preview" controls class="w-full rounded-lg bg-black"></video>
+                <a id="downloadLink" class="mt-4 block text-center py-3 bg-blue-500 text-white rounded-xl font-bold hover:bg-blue-600 transition" download>動画をダウンロード</a>
+            </div>
+            <div id="statusArea" class="hidden py-10 text-center text-gray-500 animate-pulse">処理中です...</div>
         </div>
     </div>
-
-    <!-- フロントエンド処理のスクリプト -->
     <script src="script.js"></script>
 </body>
 </html>
