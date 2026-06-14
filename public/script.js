@@ -19,7 +19,7 @@ const defaultRow = {
     startTime: '0',
     endTime: '2',
     speed: '1.2',
-    volume: '2.5',
+    volume: '2.0',
     fontSize: '24',
     fontColor: '#ffffff',
     outlineColor: '#000000',
