@@ -11,15 +11,16 @@ let videoObjectUrl = '';
 let voiceCache = new Map();
 let audioTimers = [];
 let activeAudios = [];
+let isGeneratedVideo = false;
 
 const defaultRow = {
     audioText: '',
     subText: '',
     startTime: '0',
     endTime: '2',
-    speed: '1.0',
-    volume: '1.0',
-    fontSize: '42',
+    speed: '1.2',
+    volume: '2.5',
+    fontSize: '24',
     fontColor: '#ffffff',
     outlineColor: '#000000',
     fontFamily: 'Hiragino Sans',
@@ -27,7 +28,15 @@ const defaultRow = {
 };
 
 function getRows() {
-    return Array.from(list.children).map(row => ({
+    return getRowElements().map(getRowData);
+}
+
+function getRowElements() {
+    return Array.from(list.children);
+}
+
+function getRowData(row) {
+    return {
         audioText: row.querySelector('.audioText').value,
         subText: row.querySelector('.subText').value,
         startTime: row.querySelector('.start').value,
@@ -39,7 +48,7 @@ function getRows() {
         outlineColor: row.querySelector('.outlineColor').value,
         fontFamily: row.querySelector('.fontFamily').value,
         fontStyle: row.querySelector('.fontStyle').value
-    }));
+    };
 }
 
 function formatTimeValue(value) {
@@ -105,14 +114,102 @@ function addRow(data = settingFromPreviousRow()) {
         row.remove();
         updateSubtitleOverlay();
         resetPreviewAudio();
+        adjustFollowingRows(0);
     };
     row.querySelectorAll('input, select').forEach(input => {
         input.addEventListener('input', () => {
             updateSubtitleOverlay();
             resetPreviewAudio();
+            handleRowInput(row, input);
         });
     });
     list.appendChild(row);
+}
+
+function handleRowInput(row, input) {
+    if (input.classList.contains('start')) {
+        applyDurationToRow(row);
+        adjustFollowingRows(getRowElements().indexOf(row) + 1);
+        return;
+    }
+    if (input.classList.contains('end')) {
+        rememberRowDuration(row);
+        adjustFollowingRows(getRowElements().indexOf(row) + 1);
+        return;
+    }
+    if (input.classList.contains('audioText') || input.classList.contains('subText') || input.classList.contains('speed') || input.classList.contains('volume')) {
+        queueRowTimingUpdate(row);
+    }
+}
+
+function rememberRowDuration(row) {
+    const data = getRowData(row);
+    const duration = Number(data.endTime) - Number(data.startTime);
+    if (Number.isFinite(duration) && duration > 0) row.dataset.audioDuration = String(duration);
+}
+
+function applyDurationToRow(row) {
+    const duration = Number(row.dataset.audioDuration);
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    const startTime = Number(row.querySelector('.start').value) || 0;
+    row.querySelector('.end').value = formatTimeValue(startTime + duration);
+}
+
+function adjustFollowingRows(startIndex) {
+    const rows = getRowElements();
+    for (let index = Math.max(1, startIndex); index < rows.length; index++) {
+        const previousData = getRowData(rows[index - 1]);
+        const currentData = getRowData(rows[index]);
+        const previousEnd = Number(previousData.endTime) || 0;
+        const currentStart = Number(currentData.startTime) || 0;
+        const currentEnd = Number(currentData.endTime) || currentStart;
+        const currentDuration = Number(rows[index].dataset.audioDuration) || Math.max(0.1, currentEnd - currentStart || 2);
+        const nextStart = previousEnd + 0.1;
+        rows[index].querySelector('.start').value = formatTimeValue(nextStart);
+        rows[index].querySelector('.end').value = formatTimeValue(nextStart + currentDuration);
+    }
+}
+
+function queueRowTimingUpdate(row) {
+    clearTimeout(row.timingTimerId);
+    row.timingTimerId = setTimeout(() => updateRowTimingFromVoice(row), 600);
+}
+
+async function updateRowTimingFromVoice(row) {
+    const rowData = getRowData(row);
+    const text = (rowData.audioText || rowData.subText || '').trim();
+    if (!text) return;
+
+    const cacheKey = getVoiceCacheKey(rowData);
+    row.dataset.voiceTimingKey = cacheKey;
+    try {
+        const voiceUrl = await getVoiceUrl(rowData);
+        const duration = await getAudioDuration(voiceUrl);
+        if (row.dataset.voiceTimingKey !== cacheKey || !Number.isFinite(duration) || duration <= 0) return;
+
+        row.dataset.audioDuration = String(duration);
+        applyDurationToRow(row);
+        adjustFollowingRows(getRowElements().indexOf(row) + 1);
+        updateSubtitleOverlay();
+        resetPreviewAudio();
+    } catch (error) {
+        console.warn('音声の長さ取得に失敗しました:', error);
+    }
+}
+
+async function updateAllTimingsFromVoice() {
+    for (const row of getRowElements()) {
+        await updateRowTimingFromVoice(row);
+    }
+}
+
+function getAudioDuration(url) {
+    return new Promise(resolve => {
+        const audio = new Audio(url);
+        audio.preload = 'metadata';
+        audio.onloadedmetadata = () => resolve(audio.duration);
+        audio.onerror = () => resolve(0);
+    });
 }
 
 function escapeHtml(value) {
@@ -124,6 +221,7 @@ function showSelectedVideo() {
     if (!file) return;
     if (videoObjectUrl) URL.revokeObjectURL(videoObjectUrl);
     videoObjectUrl = URL.createObjectURL(file);
+    isGeneratedVideo = false;
     preview.src = videoObjectUrl;
     downloadLink.classList.add('hidden');
     resultArea.classList.remove('hidden');
@@ -131,6 +229,10 @@ function showSelectedVideo() {
 }
 
 function updateSubtitleOverlay() {
+    if (isGeneratedVideo) {
+        subtitleOverlay.textContent = '';
+        return;
+    }
     const currentTime = preview.currentTime || 0;
     const row = getRows().find(item => currentTime >= Number(item.startTime) && currentTime <= Number(item.endTime));
     if (!row) {
@@ -161,7 +263,7 @@ function resetPreviewAudio() {
 async function getVoiceUrl(row) {
     const text = (row.audioText || row.subText || '').trim();
     if (!text) return '';
-    const cacheKey = JSON.stringify({ text, speed: row.speed || '1.0', volume: row.volume || '1.0' });
+    const cacheKey = getVoiceCacheKey(row);
     if (voiceCache.has(cacheKey)) return voiceCache.get(cacheKey);
 
     const response = await fetch('/api/voice', {
@@ -180,7 +282,13 @@ async function getVoiceUrl(row) {
     return url;
 }
 
+function getVoiceCacheKey(row) {
+    const text = (row.audioText || row.subText || '').trim();
+    return JSON.stringify({ text, speed: row.speed || defaultRow.speed, volume: row.volume || defaultRow.volume });
+}
+
 async function schedulePreviewAudio() {
+    if (isGeneratedVideo) return;
     resetPreviewAudio();
     const currentTime = preview.currentTime || 0;
     const rows = getRows().filter(row => Number(row.endTime) > currentTime);
@@ -190,7 +298,7 @@ async function schedulePreviewAudio() {
         const voiceUrl = await getVoiceUrl(row);
         if (!voiceUrl || preview.paused) return;
         const timerId = setTimeout(() => {
-            if (preview.paused) return;
+            if (preview.paused || isGeneratedVideo) return;
             const audio = new Audio(voiceUrl);
             activeAudios.push(audio);
             audio.play().catch(() => {});
@@ -212,9 +320,10 @@ preview.addEventListener('seeked', () => {
     if (!preview.paused) schedulePreviewAudio();
 });
 
-document.getElementById('refreshPreviewBtn').onclick = () => {
+document.getElementById('refreshPreviewBtn').onclick = async () => {
     voiceCache.forEach(url => URL.revokeObjectURL(url));
     voiceCache = new Map();
+    await updateAllTimingsFromVoice();
     if (!preview.paused) schedulePreviewAudio();
 };
 
@@ -226,6 +335,7 @@ jsonFileInput.onchange = async () => {
     list.innerHTML = '';
     importedRows.forEach(row => addRow({ ...defaultRow, ...row }));
     updateSubtitleOverlay();
+    updateAllTimingsFromVoice();
 };
 
 document.getElementById('exportBtn').onclick = () => {
@@ -245,17 +355,21 @@ document.getElementById('submitBtn').onclick = async () => {
         return;
     }
 
+    statusArea.classList.remove('hidden');
+    await updateAllTimingsFromVoice();
+
     const formData = new FormData();
     formData.append('video', videoFile);
     formData.append('subtitles', JSON.stringify(getRows()));
-    
-    statusArea.classList.remove('hidden');
+
     const res = await fetch('/api/generate', { method: 'POST', body: formData });
     const data = await res.json();
     
     statusArea.classList.add('hidden');
     if (res.ok) {
         resetPreviewAudio();
+        isGeneratedVideo = true;
+        subtitleOverlay.textContent = '';
         preview.src = data.downloadUrl;
         downloadLink.href = data.downloadUrl;
         downloadLink.classList.remove('hidden');
